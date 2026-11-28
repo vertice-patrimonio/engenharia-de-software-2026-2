@@ -3,19 +3,24 @@ graph LR
         Browser[Navegador Web / UI React]
     end
 
-    subgraph App ["Aplicação Next.js (Full-Stack / Monolito)"]
+    subgraph App ["Aplicação Next.js (Full-Stack / Vercel)"]
         subgraph Frontend ["Camada de Apresentação"]
             Pages[Páginas & Componentes]
         end
         subgraph Backend ["Camada de API / Servidor"]
-            API[Route Handlers / Server Actions]
+            API[Route Handlers / Auth JWT]
         end
-        Pages -->|Fetch / Server Actions| API
+        Pages -->|Fetch / HTTP| API
     end
 
-    subgraph DB ["Banco de Dados Relacional"]
-        Tables[(Tabelas: Usuários, Carteiras, Ativos)]
+    subgraph DB ["Banco de Dados PostgreSQL (Supabase)"]
+        Tables[(Tabelas: Usuários, Carteiras, Ativos, Operações)]
     end
 
-    Browser -->|HTTP / SSR| Pages
-    API -->|Consultas / ORM SQL| DB
+    subgraph External ["Serviços Externos"]
+        Brapi[API Brapi / Cotações B3]
+    end
+
+    Browser -->|HTTPS / SSR| Pages
+    API -->|SQL Parametrizado / pg| DB
+    API -->|Consulta Cotações| Brapi

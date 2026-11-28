@@ -2,6 +2,7 @@ erDiagram
     USUARIO ||--|| PERFIL_INVESTIDOR : possui
     USUARIO ||--|| CARTEIRA_INVESTIMENTO : possui
     CARTEIRA_INVESTIMENTO ||--o{ ATIVO : contem
+    CARTEIRA_INVESTIMENTO ||--o{ OPERACAO : registra
 
     USUARIO {
         UUID id PK
@@ -34,4 +35,14 @@ erDiagram
         boolean ativo "soft delete - true=ativo, false=inativo"
         datetime criado_em
         datetime atualizado_em
+    }
+
+    OPERACAO {
+        UUID id PK
+        UUID carteira_id FK
+        string tipo_operacao "aporte ou retirada"
+        string nome_ativo
+        decimal quantidade
+        decimal valor
+        datetime data_operacao
     }

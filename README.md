@@ -1,83 +1,68 @@
-# Projeto de Engenharia de Software
+# Vértice — Carteira de Investimentos
 
-Projeto desenvolvido para a disciplina de Engenharia de Software do curso de Ciência da Computação da Universidade Federal do Tocantins (UFT) — 2026.2.
+Projeto desenvolvido para a disciplina de **Engenharia de Software** do curso de Ciência da Computação da Universidade Federal do Tocantins (UFT) — **2026/2**.
 
-## Equipe
+- **Aplicação em produção:** <https://engenharia-de-software-2026-2.vercel.app/>
+- **Repositório:** <https://github.com/vertice-patrimonio/engenharia-de-software-2026-2>
 
-- Gustavo Henrique Martins
-- Vitor Gabriel Gomes de Brito
-- Vitor Rodrigues dos Santos
-- Gustavo Ferreira dos Santos
-- João Pedro de Oliveira Leite Gonzaga
+## Equipe e Papéis
 
-# Carteira de Investimento
+| Integrante | Frente de Atuação |
+| :--- | :--- |
+| **Gustavo Ferreira dos Santos** | Desenvolvimento Full-Stack (Back-end e Front-end) |
+| **Vitor Gabriel Gomes de Brito** | Desenvolvimento Full-Stack (Back-end e Front-end) |
+| **João Pedro de Oliveira Leite Gonzaga** | Desenvolvimento Full-Stack (Back-end e Front-end) |
+| **Gustavo Henrique Martins** | Engenharia de Banco de Dados |
+| **Vitor Rodrigues dos Santos** | Engenharia de Banco de Dados |
 
 ## Sobre o Projeto
-Sistema desenvolvido como projeto acadêmico para a disciplina de Engenharia de Software, com o objetivo de auxiliar usuários no gerenciamento e acompanhamento de seus investimentos.
 
-A aplicação permite organizar uma carteira de investimentos, acompanhar os ativos cadastrados e visualizar informações relevantes sobre a composição e o desempenho da carteira.
+O **Vértice** é uma aplicação web responsiva desenvolvida para auxiliar investidores a centralizar, organizar e acompanhar suas carteiras de investimentos de forma simples e segura.
 
-## Objetivo
-O objetivo do projeto é desenvolver uma aplicação que facilite o gerenciamento de uma carteira de investimentos, permitindo que o usuário registre seus ativos e acompanhe informações relacionadas aos seus investimentos de forma organizada.
-O projeto também tem como finalidade aplicar, na prática, conceitos estudados na disciplina de Engenharia de Software.
+A aplicação permite registrar ativos, acompanhar a composição patrimonial, registar aportes e retiradas, e consultar cotações atualizadas da B3 sem exigir dados pessoais sensíveis como CPF ou credenciais bancárias.
 
-## Funcionalidades Planejadas
-### Usuário
-    - Cadastro de usuário;
-    - Login e autenticação;
-    - Perfil de investidor.
+## Funcionalidades Implementadas
 
-### Carteira
-    - Criar uma carteira de investimento;
-    - Adicionar ativos;
-    - Remover ativos;
-    - Editar informações dos ativos;
-    - Visualizar composição da carteira;
-    - Consultar o valor total investido.
+### Usuário e Segurança
 
-### Acompanhamento
-    - Visualizar desempenho da carteira;
-    - Visualizar valorização ou desvalorização dos ativos.
+- Cadastro de usuário com minimização de dados (**nome, e-mail e senha**, sem exigência de CPF);
+- Criação automática da carteira inicial no registo da conta;
+- Autenticação segura com hash criptográfico **Argon2id** e sessão via **JWT** em cookies `HTTP-only`;
+- Isolamento estrito de dados por utilizador autenticado.
 
-## Tecnologias Utilizadas
+### Carteira e Ativos
 
-- **Next.js:** framework utilizado no desenvolvimento da aplicação web.
-- **React:** biblioteca utilizada para construção da interface.
-- **TypeScript:** linguagem utilizada no desenvolvimento da aplicação.
-- **Tailwind CSS:** estilização da interface.
-- **PostgreSQL:** banco de dados relacional escolhido para persistência dos dados, com integração em desenvolvimento.
+- Adição, edição e remoção de ativos na carteira;
+- Consulta do valor total investido e distribuição percentual da carteira;
+- Integração com a API externa **Brapi** para cotações e importação de ativos da B3;
+- Registo de movimentações (aportes/compras e retiradas/vendas) e consulta de histórico de transações.
 
-A hospedagem definitiva e os demais detalhes de infraestrutura ainda serão definidos pela equipe.
+## Tecnologias e Automatizações
 
-## Como Executar o Projeto
+- **Front-end e Back-end:** Next.js (App Router), React, TypeScript e Tailwind CSS.
+- **Banco de Dados:** PostgreSQL hospedado no Supabase (`pg` com consultas parametrizadas).
+- **Cotações de Mercado:** Integração com a API Brapi.
+- **Qualidade, Segurança e CI/CD:** GitHub Actions (Prettier, ESLint, Jest, Playwright e CodeQL) e Deploy Contínuo na Vercel.
+
+## Documentação do Projeto
+
+- [`PROCESSO.md`](PROCESSO.md) — Processo ágil iterativo e incremental, cadência semanal, automatizações e papéis da equipa.
+- [`DESCOBERTA.md`](DESCOBERTA.md) — Descoberta do problema, personas, fontes CVM, necessidades, escopo, MVP e riscos.
+- [`REQUISITOS.md`](REQUISITOS.md) — Glossário, backlog priorizado, histórias de utilizador, casos de uso, RNFs e regras de negócio.
+- [`DADOS-PESSOAIS.md`](DADOS-PESSOAIS.md) — Inventário de dados pessoais, proteção, retenção e decisões de privacidade.
+- [`ARQUITETURA.md`](ARQUITETURA.md) — Visão arquitetural, responsabilidades, implantação, verificações, decisões e contrato da API.
+
+## Como Executar Localmente
 
 ### Pré-requisitos
-- Node.js e npm instalados.
+
+- Node.js (v18 ou superior) e npm instalados.
+- Instância PostgreSQL (local via Docker Compose ou Supabase) e chave da API Brapi.
 
 ### Instalação e execução
 
-Clone o repositório e acesse a pasta da aplicação:
+1. Clone o repositório e entre na pasta da aplicação:
 
 ```bash
-git clone https://github.com/vertice-patrimonio/engenharia-de-software-2026-2.git
+git clone [https://github.com/vertice-patrimonio/engenharia-de-software-2026-2.git](https://github.com/vertice-patrimonio/engenharia-de-software-2026-2.git)
 cd engenharia-de-software-2026-2/carteira-investimentos
-```
-
-Instale as dependências:
-
-```bash
-npm install
-```
-
-Inicie o servidor de desenvolvimento:
-
-```bash
-npm run dev
-```
-
-A aplicação estará disponível em http://localhost:3000.
-
-**Observação:** a integração com o PostgreSQL ainda está em desenvolvimento. Para utilizar a consulta de cotações pela BRAPI, é necessário configurar a variável `BRAPI_KEY` conforme o arquivo `.env.example`.
-
-## Status do Projeto
-O projeto encontra-se em fase de desenvolvimento e poderá receber novas funcionalidades, melhorias e alterações durante a disciplina.
