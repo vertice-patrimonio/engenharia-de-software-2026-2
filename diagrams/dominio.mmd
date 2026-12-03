@@ -26,9 +26,19 @@ classDiagram
         +Boolean ativo
     }
 
+    class Operacao {
+        +UUID id
+        +String tipoOperacao
+        +String nomeAtivo
+        +Decimal quantidade
+        +Decimal valor
+        +DateTime dataOperacao
+    }
+
     Investidor "1" --> "1" PerfilDoInvestidor : possui
     Investidor "1" --> "1" CarteiraDeInvestimento : possui
     CarteiraDeInvestimento "1" --> "0..*" AtivoInvestimento : contém
+    CarteiraDeInvestimento "1" --> "0..*" Operacao : registra
 
-    note for Investidor "Ator principal do sistema.\nCarteira estritamente privada (RE-06):\nsem relacionamento social entre contas."
+    note for Investidor "Ator principal do sistema.\nIdentificado por nome e e-mail (sem CPF).\nCarteira estritamente privada (RE-06)."
     note for AtivoInvestimento "Apagamento lógico via campo 'ativo'.\nRegistro nunca é removido fisicamente."

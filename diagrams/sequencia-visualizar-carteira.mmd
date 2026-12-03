@@ -2,6 +2,7 @@ sequenceDiagram
     actor Investidor
     participant Sistema
     participant BD as Banco de Dados
+    participant Brapi as API Brapi (Cotações)
 
     Investidor->>Sistema: Solicita visualização da carteira
     Sistema->>BD: Consulta investimentos ativos do usuário (ativo = true)
@@ -10,6 +11,15 @@ sequenceDiagram
     alt A1: Carteira vazia
         Sistema-->>Investidor: Orienta que não há investimentos cadastrados
     else Fluxo principal (caminho feliz)
-        Sistema->>Sistema: Calcula em memória o valor total investido (Patrimônio)
+        opt Consulta de cotações externas
+            Sistema->>Brapi: Solicita cotações atualizadas dos ativos
+            alt A2: API Brapi indisponível ou rate limit
+                Brapi--xSistema: Falha na consulta externa
+                Sistema->>Sistema: Utiliza fallback com valores cadastrados localmente
+            else Cotações obtidas com sucesso
+                Brapi-->>Sistema: Retorna cotações atualizadas
+            end
+        end
+        Sistema->>Sistema: Calcula o valor total investido (Patrimônio) e composição
         Sistema-->>Investidor: Retorna composição da carteira e patrimônio total
     end

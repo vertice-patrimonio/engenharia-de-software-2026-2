@@ -1,15 +1,20 @@
 graph TD
     subgraph User["Ambiente do Usuário (Cliente)"]
-        Browser[Navegador Web / Cliente Next.js]
+        Browser[Navegador Web / Interface React]
     end
 
-    subgraph Cloud["Ambiente de Hospedagem (Nuvem)"]
+    subgraph Cloud["Ambiente de Hospedagem (Vercel)"]
         NextApp[Aplicação Next.js Full-Stack]
     end
 
-    subgraph Database["Ambiente de Persistência"]
-        DBServer[(Banco de Dados Relacional)]
+    subgraph Database["Ambiente de Persistência (Supabase)"]
+        DBServer[(Banco de Dados PostgreSQL)]
     end
 
-    Browser -->|"HTTPS / Requisições HTTP (SSR & API)"| NextApp
-    NextApp -->|Conexão ORM / SQL| DBServer
+    subgraph External["Serviços Externos"]
+        Brapi[API Brapi / Cotações B3]
+    end
+
+    Browser -->|"HTTPS (SSR & Route Handlers)"| NextApp
+    NextApp -->|"SQL Parametrizado (pg / SSL)"| DBServer
+    NextApp -->|"HTTPS (Consulta de Cotações)"| Brapi
