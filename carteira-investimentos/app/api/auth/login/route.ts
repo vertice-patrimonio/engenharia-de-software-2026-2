@@ -2,18 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import {
-  assinarSessao,
+  criarTokenSessao,
   NOME_COOKIE_SESSAO,
-  opcoesCookieSessao,
+  OPCOES_COOKIE_SESSAO,
 } from "@/lib/sessao";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const email = String(body.email || "")
-      .toLowerCase()
-      .trim();
-    const senha = String(body.senha || "");
+    const body = await request.json().catch(() => null);
+    const email = String(body?.email || "").trim().toLowerCase();
+    const senha = String(body?.senha || "");
 
     if (!email || !senha) {
       return NextResponse.json(
@@ -23,14 +21,21 @@ export async function POST(request: NextRequest) {
     }
 
     const supabaseAdmin = getSupabaseAdmin();
-
     const { data: usuario, error } = await supabaseAdmin
       .from("usuarios")
       .select("id, nome, email, senha_hash, perfil_investidor")
       .eq("email", email)
       .maybeSingle();
 
-    if (error || !usuario) {
+    if (error) {
+      console.error("Erro ao buscar usuário no login:", error);
+      return NextResponse.json(
+        { erro: "Erro interno ao autenticar." },
+        { status: 500 },
+      );
+    }
+
+    if (!usuario || !usuario.senha_hash) {
       return NextResponse.json(
         { erro: "E-mail ou senha inválidos." },
         { status: 401 },
@@ -47,35 +52,34 @@ export async function POST(request: NextRequest) {
 
     const { data: carteira } = await supabaseAdmin
       .from("carteiras")
-      .select("id, nome")
+      .select("id")
       .eq("usuario_id", usuario.id)
       .order("criado_em", { ascending: true })
       .limit(1)
       .maybeSingle();
 
-    const token = assinarSessao({
-      usuarioId: usuario.id,
-      nome: usuario.nome,
-      email: usuario.email,
-      carteiraId: carteira?.id ?? null,
-    });
+    const tokenSessao = criarTokenSessao(usuario.id, carteira?.id ?? null);
 
-    const response = NextResponse.json({
+    const resposta = NextResponse.json({
       usuario: {
         id: usuario.id,
         nome: usuario.nome,
         email: usuario.email,
         perfil_investidor: usuario.perfil_investidor,
       },
-      carteira,
     });
 
-    response.cookies.set(NOME_COOKIE_SESSAO, token, opcoesCookieSessao());
-    return response;
+    resposta.cookies.set(
+      NOME_COOKIE_SESSAO,
+      tokenSessao,
+      OPCOES_COOKIE_SESSAO,
+    );
+
+    return resposta;
   } catch (erro) {
-    console.error("Erro no login:", erro);
+    console.error("Erro em POST /api/auth/login:", erro);
     return NextResponse.json(
-      { erro: "Erro interno ao autenticar." },
+      { erro: "Erro interno ao realizar login." },
       { status: 500 },
     );
   }

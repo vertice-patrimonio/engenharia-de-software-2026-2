@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Pause,
   Play,
+  RefreshCw,
 } from "lucide-react";
 import CardAtivo from "@/components/CardAtivo";
 
@@ -34,6 +35,7 @@ interface ResultadoBuscaAtivo {
 
 interface RespostaCotacoes {
   results?: ItemAtivoBrapi[];
+  erro?: string;
 }
 
 interface PainelAtivosProps {
@@ -44,27 +46,26 @@ const TICKERS_INICIAIS = [
   "PETR4",
   "VALE3",
   "ITUB4",
-  "BBDC4",
   "BBAS3",
   "WEGE3",
-  "ABEV3",
-  "RENT3",
   "PRIO3",
-  "MGLU3",
+  "B3SA3",
   "HGLG11",
   "XPLG11",
-  "KNRI11",
   "MXRF11",
 ];
+
+type ModoOrdenacao = "ALTAS" | "DESTAQUES" | "PADRAO";
 
 export default function PainelAtivos({
   tickersExtras = [],
 }: PainelAtivosProps) {
   const [tickersManuais, setTickersManuais] = useState<string[]>([]);
   const [ativosExibidos, setAtivosExibidos] = useState<ItemAtivoBrapi[]>([]);
-  const [carregando, setCarregando] = useState(true);
+  const [carregandoCotacoes, setCarregandoCotacoes] = useState(true);
+  const [avisoCotacao, setAvisoCotacao] = useState("");
 
-  // Estados da barra de busca da B3
+  // Barra de busca da B3
   const [termoBusca, setTermoBusca] = useState("");
   const [sugestoes, setSugestoes] = useState<ResultadoBuscaAtivo[]>([]);
   const [buscandoSugestoes, setBuscandoSugestoes] = useState(false);
@@ -74,11 +75,12 @@ export default function PainelAtivos({
   );
   const [erroBusca, setErroBusca] = useState("");
 
-  // Estados do slide horizontal automático (4 em 4 segundos)
-  const [ordenarPorMercado, setOrdenarPorMercado] = useState(true);
+  // Slide horizontal automático (4 em 4 segundos)
+  const [modoOrdenacao, setModoOrdenacao] = useState<ModoOrdenacao>("ALTAS");
   const [pausado, setPausado] = useState(false);
   const [indiceSlide, setIndiceSlide] = useState(0);
   const trilhoRef = useRef<HTMLDivElement | null>(null);
+  const ultimaChaveBuscadaRef = useRef<string>("");
 
   const tickersConsolidados = useMemo(() => {
     const lista = [...tickersManuais, ...tickersExtras, ...TICKERS_INICIAIS]
@@ -87,42 +89,63 @@ export default function PainelAtivos({
     return Array.from(new Set(lista));
   }, [tickersManuais, tickersExtras]);
 
-  // Carrega os ativos iniciais + ativos extras da carteira do usuário
-  useEffect(() => {
-    let ativo = true;
+  const chaveTickers = useMemo(
+    () => tickersConsolidados.join(","),
+    [tickersConsolidados],
+  );
 
-    async function buscarCotacoesIniciais() {
+  const buscarCotacoes = useCallback(
+    async (lista: string[], forcar = false) => {
+      if (lista.length === 0) {
+        setCarregandoCotacoes(false);
+        return;
+      }
+
+      const chaveAtual = lista.join(",");
+      if (!forcar && ultimaChaveBuscadaRef.current === chaveAtual) {
+        return;
+      }
+      ultimaChaveBuscadaRef.current = chaveAtual;
+
       try {
+        setCarregandoCotacoes(true);
+        setAvisoCotacao("");
+
         const resposta = await fetch(
-          `/api/cotacao?ticker=${encodeURIComponent(tickersConsolidados.join(","))}`,
+          `/api/cotacao?ticker=${encodeURIComponent(chaveAtual)}`,
           { cache: "no-store" },
         );
 
-        if (!ativo) return;
-        if (!resposta.ok) throw new Error("Falha ao buscar cotações");
+        const json: RespostaCotacoes = await resposta.json().catch(() => ({}));
 
-        const json: RespostaCotacoes = await resposta.json();
+        if (!resposta.ok) {
+          setAvisoCotacao(
+            json.erro ||
+              "Cotações ao vivo indisponíveis no momento (limite ou instabilidade da API).",
+          );
+          return;
+        }
+
         const resultados = Array.isArray(json.results) ? json.results : [];
-
         setAtivosExibidos((anteriores) => {
           const mapa = new Map<string, ItemAtivoBrapi>();
           anteriores.forEach((item) => mapa.set(item.symbol, item));
           resultados.forEach((item) => mapa.set(item.symbol, item));
           return Array.from(mapa.values());
         });
-      } catch (erro) {
-        console.error("Erro ao carregar cotações:", erro);
+      } catch {
+        setAvisoCotacao("Não foi possível atualizar as cotações agora.");
       } finally {
-        if (ativo) setCarregando(false);
+        setCarregandoCotacoes(false);
       }
-    }
+    },
+    [],
+  );
 
-    buscarCotacoesIniciais();
-
-    return () => {
-      ativo = false;
-    };
-  }, [tickersConsolidados]);
+  useEffect(() => {
+    if (!chaveTickers) return;
+    buscarCotacoes(chaveTickers.split(","));
+  }, [chaveTickers, buscarCotacoes]);
 
   // Autocomplete na B3 via /api/ativos?search=...
   useEffect(() => {
@@ -155,16 +178,40 @@ export default function PainelAtivos({
   }, [termoBusca]);
 
   const ativosParaSlide = useMemo(() => {
-    const lista = [...ativosExibidos];
-    if (ordenarPorMercado) {
-      lista.sort((a, b) => {
-        const varA = Math.abs(Number(a.regularMarketChangePercent || 0));
-        const varB = Math.abs(Number(b.regularMarketChangePercent || 0));
-        return varB - varA;
-      });
+    const base = [...ativosExibidos];
+
+    if (modoOrdenacao === "ALTAS") {
+      base.sort(
+        (a, b) =>
+          Number(b.regularMarketChangePercent || 0) -
+          Number(a.regularMarketChangePercent || 0),
+      );
+    } else if (modoOrdenacao === "DESTAQUES") {
+      base.sort(
+        (a, b) =>
+          Math.abs(Number(b.regularMarketChangePercent || 0)) -
+          Math.abs(Number(a.regularMarketChangePercent || 0)),
+      );
     }
-    return lista;
-  }, [ativosExibidos, ordenarPorMercado]);
+
+    if (base.length > 0 && base.length < 10) {
+      const presentes = new Set(base.map((i) => i.symbol));
+      for (const sym of tickersConsolidados) {
+        if (base.length >= 10) break;
+        if (!presentes.has(sym)) {
+          presentes.add(sym);
+          base.push({
+            symbol: sym,
+            shortName: sym,
+            regularMarketPrice: undefined,
+            regularMarketChangePercent: undefined,
+          });
+        }
+      }
+    }
+
+    return base;
+  }, [ativosExibidos, modoOrdenacao, tickersConsolidados]);
 
   const irParaIndice = useCallback((idx: number) => {
     const trilho = trilhoRef.current;
@@ -227,7 +274,6 @@ export default function PainelAtivos({
   // Passa o slide automaticamente de 4 em 4 segundos
   useEffect(() => {
     if (
-      carregando ||
       pausado ||
       dropdownAberto ||
       termoBusca.trim() !== "" ||
@@ -242,7 +288,6 @@ export default function PainelAtivos({
 
     return () => clearInterval(intervalo);
   }, [
-    carregando,
     pausado,
     dropdownAberto,
     termoBusca,
@@ -274,12 +319,15 @@ export default function PainelAtivos({
         { cache: "no-store" },
       );
 
+      const json: RespostaCotacoes = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        setErroBusca(`Não foi possível obter a cotação de ${simbolo}.`);
+        setErroBusca(
+          json.erro || `Não foi possível obter a cotação de ${simbolo}.`,
+        );
         return;
       }
 
-      const json: RespostaCotacoes = await res.json();
       const novoItem = json.results?.[0];
 
       if (!novoItem) {
@@ -302,13 +350,12 @@ export default function PainelAtivos({
     }
   }
 
-  if (carregando) {
-    return (
-      <div className="text-slate-400 animate-pulse">
-        Carregando cotações ao vivo...
-      </div>
-    );
-  }
+  const descricaoModo =
+    modoOrdenacao === "ALTAS"
+      ? "Maiores altas do pregão"
+      : modoOrdenacao === "DESTAQUES"
+        ? "Maiores oscilações do mercado"
+        : "Ordem adicionada";
 
   return (
     <div
@@ -318,21 +365,20 @@ export default function PainelAtivos({
     >
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900">
             Acompanhamento de Mercado
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            {ativosParaSlide.length} ativos •{" "}
-            {ordenarPorMercado
-              ? "Destaques de oscilação do mercado"
-              : "Ordem adicionada"}{" "}
-            • {pausado || termoBusca ? "Slide pausado" : "Passando a cada 4s"}
+            {carregandoCotacoes && ativosParaSlide.length === 0
+              ? "Carregando cotações..."
+              : `${ativosParaSlide.length} ativos • ${descricaoModo} • ${
+                  pausado || termoBusca ? "Slide pausado" : "Passando a cada 4s"
+                }`}
           </p>
         </div>
 
-        {/* Barra de Pesquisa da B3 + Controles do Slide */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 sm:w-72">
+          <div className="relative flex-1 min-w-[220px] sm:w-72">
             <div className="flex gap-2">
               <div className="relative flex-1">
                 <Search
@@ -387,7 +433,6 @@ export default function PainelAtivos({
               </button>
             </div>
 
-            {/* Lista de sugestões da B3 */}
             {dropdownAberto && termoBusca.trim().length > 0 && (
               <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
                 {buscandoSugestoes ? (
@@ -433,15 +478,31 @@ export default function PainelAtivos({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setOrdenarPorMercado((prev) => !prev);
+          <select
+            value={modoOrdenacao}
+            onChange={(e) => {
+              setModoOrdenacao(e.target.value as ModoOrdenacao);
               irParaIndice(0);
             }}
-            className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-emerald-500 hover:text-emerald-600"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-emerald-500"
           >
-            {ordenarPorMercado ? "Destaques B3" : "Ordem padrão"}
+            <option value="ALTAS">Maiores altas</option>
+            <option value="DESTAQUES">Maiores oscilações</option>
+            <option value="PADRAO">Ordem padrão</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={() => buscarCotacoes(tickersConsolidados, true)}
+            disabled={carregandoCotacoes}
+            title="Atualizar cotações agora"
+            aria-label="Atualizar cotações agora"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:border-emerald-500 hover:text-emerald-600 disabled:opacity-50"
+          >
+            <RefreshCw
+              size={15}
+              className={carregandoCotacoes ? "animate-spin" : ""}
+            />
           </button>
 
           <button
@@ -476,16 +537,36 @@ export default function PainelAtivos({
 
       {erroBusca && <p className="text-xs text-rose-600">{erroBusca}</p>}
 
-      {/* Slide Horizontal Responsivo de Cards de Cotação */}
-      {ativosParaSlide.length === 0 ? (
-        <div className="text-red-400">Não foi possível carregar os ativos.</div>
-      ) : (
-        <>
-          <div
-            ref={trilhoRef}
-            className="flex gap-4 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      {avisoCotacao && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-800 flex items-center justify-between gap-3">
+          <span>{avisoCotacao}</span>
+          <button
+            type="button"
+            onClick={() => buscarCotacoes(tickersConsolidados, true)}
+            className="font-semibold underline cursor-pointer shrink-0"
           >
-            {ativosParaSlide.map((item: ItemAtivoBrapi) => (
+            Atualizar
+          </button>
+        </div>
+      )}
+
+      {/* Trilho horizontal com skeletons enquanto carrega */}
+      <div
+        ref={trilhoRef}
+        className="flex gap-4 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {carregandoCotacoes && ativosParaSlide.length === 0
+          ? Array.from({ length: 4 }).map((_, idx) => (
+              <div
+                key={`skeleton-${idx}`}
+                className="w-full shrink-0 snap-start sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.67rem)] xl:w-[calc(25%-0.75rem)] h-36 rounded-2xl border border-slate-200/80 bg-white p-5 animate-pulse"
+              >
+                <div className="h-4 w-24 rounded bg-slate-200" />
+                <div className="h-3 w-36 rounded bg-slate-100 mt-2" />
+                <div className="h-6 w-28 rounded bg-slate-200 mt-6" />
+              </div>
+            ))
+          : ativosParaSlide.map((item: ItemAtivoBrapi) => (
               <div
                 key={item.symbol}
                 className="w-full shrink-0 snap-start sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.67rem)] xl:w-[calc(25%-0.75rem)]"
@@ -493,24 +574,24 @@ export default function PainelAtivos({
                 <CardAtivo ativo={item} />
               </div>
             ))}
-          </div>
+      </div>
 
-          <div className="flex items-center justify-center gap-1.5 pt-1">
-            {ativosParaSlide.slice(0, 14).map((item, idx) => (
-              <button
-                key={item.symbol}
-                type="button"
-                aria-label={`Ir para ${item.symbol}`}
-                onClick={() => irParaIndice(idx)}
-                className={`h-1.5 cursor-pointer rounded-full transition-all ${
-                  indiceSlide === idx
-                    ? "w-5 bg-emerald-500"
-                    : "w-1.5 bg-slate-300 hover:bg-slate-400"
-                }`}
-              />
-            ))}
-          </div>
-        </>
+      {ativosParaSlide.length > 0 && (
+        <div className="flex items-center justify-center gap-1.5 pt-1">
+          {ativosParaSlide.slice(0, 14).map((item, idx) => (
+            <button
+              key={item.symbol}
+              type="button"
+              aria-label={`Ir para ${item.symbol}`}
+              onClick={() => irParaIndice(idx)}
+              className={`h-1.5 cursor-pointer rounded-full transition-all ${
+                indiceSlide === idx
+                  ? "w-5 bg-emerald-500"
+                  : "w-1.5 bg-slate-300 hover:bg-slate-400"
+              }`}
+            />
+          ))}
+        </div>
       )}
     </div>
   );

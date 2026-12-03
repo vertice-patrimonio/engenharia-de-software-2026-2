@@ -2,27 +2,26 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import {
-  assinarSessao,
+  criarTokenSessao,
   NOME_COOKIE_SESSAO,
-  opcoesCookieSessao,
+  OPCOES_COOKIE_SESSAO,
 } from "@/lib/sessao";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-
-    const nome = String(body.nome || "").trim();
-    const email = String(body.email || "")
-      .toLowerCase()
-      .trim();
-    const senha = String(body.senha || "");
-    const perfilInvestidor = body.perfil_investidor
-      ? String(body.perfil_investidor).trim()
-      : null;
+    const body = await request.json().catch(() => null);
+    const nome = String(body?.nome || "").trim();
+    const email = String(body?.email || "").trim().toLowerCase();
+    const senha = String(body?.senha || "");
+    const perfilInvestidor = String(
+      body?.perfil_investidor || body?.perfilInvestidor || "moderado",
+    )
+      .trim()
+      .toLowerCase();
 
     if (!nome || !email || !senha) {
       return NextResponse.json(
-        { erro: "Nome, e-mail e senha são obrigatórios." },
+        { erro: "Preencha nome, e-mail e senha." },
         { status: 400 },
       );
     }
@@ -36,17 +35,16 @@ export async function POST(request: NextRequest) {
 
     const supabaseAdmin = getSupabaseAdmin();
 
-    // 1. Verifica se já existe usuário com o mesmo e-mail
-    const { data: usuarioExistente, error: erroConsulta } = await supabaseAdmin
+    const { data: usuarioExistente, error: erroBusca } = await supabaseAdmin
       .from("usuarios")
       .select("id")
       .eq("email", email)
       .maybeSingle();
 
-    if (erroConsulta) {
-      console.error("Erro ao verificar e-mail:", erroConsulta);
+    if (erroBusca) {
+      console.error("Erro ao verificar e-mail no cadastro:", erroBusca);
       return NextResponse.json(
-        { erro: "Erro ao validar usuário no banco." },
+        { erro: "Erro interno ao verificar cadastro." },
         { status: 500 },
       );
     }
@@ -58,81 +56,67 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Gera o hash da senha
     const senhaHash = await bcrypt.hash(senha, 10);
 
-    // 3. Insere o usuário na tabela 'usuarios'
-    const { data: novoUsuario, error: erroUsuario } = await supabaseAdmin
+    const { data: novoUsuario, error: erroInserirUsuario } = await supabaseAdmin
       .from("usuarios")
-      .insert([
-        {
-          nome,
-          email,
-          senha_hash: senhaHash,
-          perfil_investidor: perfilInvestidor,
-        },
-      ])
-      .select("id, nome, email, perfil_investidor, criado_em")
+      .insert({
+        nome,
+        email,
+        senha_hash: senhaHash,
+        perfil_investidor: perfilInvestidor,
+      })
+      .select("id, nome, email, perfil_investidor")
       .single();
 
-    if (erroUsuario || !novoUsuario) {
-      console.error("Erro ao criar usuário:", erroUsuario);
+    if (erroInserirUsuario || !novoUsuario) {
+      console.error("Erro ao criar usuário:", erroInserirUsuario);
       return NextResponse.json(
-        {
-          erro: erroUsuario?.message || "Não foi possível cadastrar o usuário.",
-        },
-        { status: 400 },
-      );
-    }
-
-    // 4. Cria automaticamente a carteira padrão na tabela 'carteiras'
-    const { data: novaCarteira, error: erroCarteira } = await supabaseAdmin
-      .from("carteiras")
-      .insert([
-        {
-          usuario_id: novoUsuario.id,
-          nome: "Minha carteira",
-        },
-      ])
-      .select("id, usuario_id, nome, criado_em")
-      .single();
-
-    if (erroCarteira || !novaCarteira) {
-      console.error("Erro ao criar carteira automática:", erroCarteira);
-
-      // Rollback: remove o usuário se a carteira não pôde ser criada
-      await supabaseAdmin.from("usuarios").delete().eq("id", novoUsuario.id);
-
-      return NextResponse.json(
-        { erro: "Erro ao inicializar a carteira do usuário." },
+        { erro: "Não foi possível concluir o cadastro." },
         { status: 500 },
       );
     }
 
-    // 5. Assina o token e grava o cookie HttpOnly de sessão
-    const token = assinarSessao({
-      usuarioId: novoUsuario.id,
-      nome: novoUsuario.nome,
-      email: novoUsuario.email,
-      carteiraId: novaCarteira.id,
-    });
+    const { data: novaCarteira, error: erroCarteira } = await supabaseAdmin
+      .from("carteiras")
+      .insert({
+        usuario_id: novoUsuario.id,
+        nome: "Carteira Principal",
+      })
+      .select("id")
+      .single();
 
-    const response = NextResponse.json(
+    if (erroCarteira) {
+      console.error("Erro ao criar carteira inicial:", erroCarteira);
+    }
+
+    const carteiraId = novaCarteira?.id ?? null;
+    const tokenSessao = criarTokenSessao(novoUsuario.id, carteiraId);
+
+    const resposta = NextResponse.json(
       {
-        mensagem: "Conta e carteira criadas com sucesso.",
-        usuario: novoUsuario,
-        carteira: novaCarteira,
+        usuario: {
+          id: novoUsuario.id,
+          nome: novoUsuario.nome,
+          email: novoUsuario.email,
+          perfil_investidor: novoUsuario.perfil_investidor,
+        },
+        carteiraId,
       },
       { status: 201 },
     );
 
-    response.cookies.set(NOME_COOKIE_SESSAO, token, opcoesCookieSessao());
+    resposta.cookies.set(
+      NOME_COOKIE_SESSAO,
+      tokenSessao,
+      OPCOES_COOKIE_SESSAO,
+    );
 
-    return response;
+    return resposta;
   } catch (erro) {
-    console.error("Erro interno no cadastro:", erro);
+    console.error("Erro em POST /api/auth/cadastro:", erro);
     return NextResponse.json(
-      { erro: "Erro interno ao processar o cadastro." },
+      { erro: "Erro interno ao cadastrar usuário." },
       { status: 500 },
     );
   }

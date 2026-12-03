@@ -1,96 +1,112 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
+import { NextRequest } from "next/server";
 
 export const NOME_COOKIE_SESSAO = "vertice_sessao";
+const DURACAO_SESSAO_SEGUNDOS = 60 * 60 * 24 * 7; // 7 dias
 
 export interface DadosSessao {
   usuarioId: string;
-  nome: string;
-  email: string;
   carteiraId: string | null;
   exp: number;
 }
 
 function getSecret(): string {
-  const secret = process.env.AUTH_SECRET;
-  if (!secret || secret.length < 16) {
-    throw new Error("AUTH_SECRET não configurado ou muito curto no .env.local");
+  const segredo = process.env.AUTH_SECRET;
+  if (!segredo || segredo.length < 16) {
+    throw new Error(
+      "AUTH_SECRET não configurado ou muito curto (mínimo 16 caracteres).",
+    );
   }
-  return secret;
+  return segredo;
 }
 
-export function assinarSessao(
-  payload: Omit<DadosSessao, "exp">,
-  diasValidade = 7,
-): string {
-  const exp = Math.floor(Date.now() / 1000) + diasValidade * 24 * 60 * 60;
-  const dadosCompletos: DadosSessao = { ...payload, exp };
+function assinar(payloadBase64: string): string {
+  return crypto
+    .createHmac("sha256", getSecret())
+    .update(payloadBase64)
+    .digest("base64url");
+}
 
-  const dataBase64 = Buffer.from(JSON.stringify(dadosCompletos)).toString(
+export function criarTokenSessao(
+  usuarioId: string,
+  carteiraId: string | null,
+): string {
+  const payload: DadosSessao = {
+    usuarioId,
+    carteiraId,
+    exp: Math.floor(Date.now() / 1000) + DURACAO_SESSAO_SEGUNDOS,
+  };
+
+  const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString(
     "base64url",
   );
-  const assinatura = crypto
-    .createHmac("sha256", getSecret())
-    .update(dataBase64)
-    .digest("base64url");
+  const assinatura = assinar(payloadBase64);
 
-  return `${dataBase64}.${assinatura}`;
+  return `${payloadBase64}.${assinatura}`;
 }
 
 export function verificarTokenSessao(
-  token?: string | null,
+  token: string | undefined | null,
 ): DadosSessao | null {
-  if (!token) return null;
+  if (!token || typeof token !== "string") return null;
 
   const partes = token.split(".");
   if (partes.length !== 2) return null;
 
-  const [dataBase64, assinaturaRecebida] = partes;
-  if (!dataBase64 || !assinaturaRecebida) return null;
+  const [payloadBase64, assinaturaRecebida] = partes;
+  if (!payloadBase64 || !assinaturaRecebida) return null;
 
   try {
-    const assinaturaEsperada = crypto
-      .createHmac("sha256", getSecret())
-      .update(dataBase64)
-      .digest("base64url");
-
-    const bufRecebido = Buffer.from(assinaturaRecebida);
-    const bufEsperado = Buffer.from(assinaturaEsperada);
+    const assinaturaEsperada = assinar(payloadBase64);
+    const bufRecebida = Buffer.from(assinaturaRecebida);
+    const bufEsperada = Buffer.from(assinaturaEsperada);
 
     if (
-      bufRecebido.length !== bufEsperado.length ||
-      !crypto.timingSafeEqual(bufRecebido, bufEsperado)
+      bufRecebida.length !== bufEsperada.length ||
+      !crypto.timingSafeEqual(bufRecebida, bufEsperada)
     ) {
       return null;
     }
 
-    const parsed = JSON.parse(
-      Buffer.from(dataBase64, "base64url").toString("utf8"),
-    ) as DadosSessao;
+    const json = Buffer.from(payloadBase64, "base64url").toString("utf8");
+    const dados = JSON.parse(json) as DadosSessao;
 
-    const agoraSegundos = Math.floor(Date.now() / 1000);
-    if (!parsed.exp || parsed.exp < agoraSegundos || !parsed.usuarioId) {
+    if (!dados.usuarioId || typeof dados.exp !== "number") {
       return null;
     }
 
-    return parsed;
+    if (dados.exp < Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+
+    return {
+      usuarioId: dados.usuarioId,
+      carteiraId: dados.carteiraId ?? null,
+      exp: dados.exp,
+    };
   } catch {
     return null;
   }
 }
 
-export async function obterSessaoAtual(): Promise<DadosSessao | null> {
+export async function obterSessaoAtual(
+  request?: NextRequest,
+): Promise<DadosSessao | null> {
+  if (request) {
+    const token = request.cookies.get(NOME_COOKIE_SESSAO)?.value;
+    return verificarTokenSessao(token);
+  }
+
   const cookieStore = await cookies();
   const token = cookieStore.get(NOME_COOKIE_SESSAO)?.value;
   return verificarTokenSessao(token);
 }
 
-export function opcoesCookieSessao(diasValidade = 7) {
-  return {
-    httpOnly: true,
-    sameSite: "lax" as const,
-    path: "/",
-    maxAge: diasValidade * 24 * 60 * 60,
-    secure: process.env.NODE_ENV === "production",
-  };
-}
+export const OPCOES_COOKIE_SESSAO = {
+  httpOnly: true,
+  sameSite: "lax" as const,
+  secure: process.env.NODE_ENV === "production",
+  path: "/",
+  maxAge: DURACAO_SESSAO_SEGUNDOS,
+};

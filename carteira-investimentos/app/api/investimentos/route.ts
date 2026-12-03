@@ -1,6 +1,15 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { obterSessaoAtual } from "@/lib/sessao";
 import { getSupabaseAdmin } from "@/lib/supabase";
+
+function isNextPrerenderError(erro: unknown): boolean {
+  if (!erro || typeof erro !== "object") return false;
+  const digest = (erro as { digest?: unknown }).digest;
+  return (
+    typeof digest === "string" &&
+    (digest.startsWith("NEXT_") || digest === "HANGING_PROMISE_REJECTION")
+  );
+}
 
 async function resolverCarteiraId(
   usuarioId: string,
@@ -30,9 +39,10 @@ async function resolverCarteiraId(
   return carteira?.id ?? null;
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const sessao = await obterSessaoAtual();
+    const sessao = await obterSessaoAtual(request);
+
     if (!sessao) {
       return NextResponse.json({ erro: "Não autenticado." }, { status: 401 });
     }
@@ -53,31 +63,39 @@ export async function GET() {
     const supabaseAdmin = getSupabaseAdmin();
     const { data, error } = await supabaseAdmin
       .from("investimentos")
-      .select(
-        "id, carteira_id, ativo_id, quantidade, valor_investido, atualizado_em",
-      )
+      .select("*")
       .eq("carteira_id", carteiraId)
-      .gt("quantidade", 0)
-      .order("valor_investido", { ascending: false });
+      .order("atualizado_em", { ascending: false });
 
     if (error) {
-      console.error("Erro ao consultar investimentos:", error);
-      return NextResponse.json({ erro: error.message }, { status: 400 });
+      console.error("Erro ao buscar investimentos:", error);
+      return NextResponse.json(
+        { erro: "Erro ao carregar investimentos." },
+        { status: 500 },
+      );
     }
 
-    const lista = data ?? [];
-    const totalInvestido = lista.reduce(
+    const investimentos = Array.isArray(data) ? data : [];
+    const ativosEmCustodia = investimentos.filter(
+      (item) => Number(item.quantidade || 0) > 0,
+    );
+
+    const totalInvestido = ativosEmCustodia.reduce(
       (acc, item) => acc + Number(item.valor_investido || 0),
       0,
     );
 
     return NextResponse.json({
-      investimentos: lista,
+      investimentos,
       totalInvestido,
-      quantidadeAtivos: lista.length,
+      quantidadeAtivos: ativosEmCustodia.length,
     });
   } catch (erro) {
-    console.error("Erro interno em /api/investimentos:", erro);
+    if (isNextPrerenderError(erro)) {
+      throw erro;
+    }
+
+    console.error("Erro interno em GET /api/investimentos:", erro);
     return NextResponse.json(
       { erro: "Erro interno ao carregar investimentos." },
       { status: 500 },
