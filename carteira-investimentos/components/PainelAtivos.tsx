@@ -143,9 +143,14 @@ export default function PainelAtivos({
   );
 
   useEffect(() => {
-    if (!chaveTickers) return;
-    buscarCotacoes(chaveTickers.split(","));
-  }, [chaveTickers, buscarCotacoes]);
+  if (!chaveTickers) return;
+
+  const timer = setTimeout(() => {
+    void buscarCotacoes(chaveTickers.split(","));
+  }, 0);
+
+  return () => clearTimeout(timer);
+}, [chaveTickers, buscarCotacoes]);
 
   // Autocomplete na B3 via /api/ativos?search=...
   useEffect(() => {
