@@ -18,9 +18,7 @@ describe("Componente PainelAtivos", () => {
 
     render(<PainelAtivos />);
 
-    expect(
-      screen.getByText("Carregando cotações ao vivo..."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Carregando cotações...")).toBeInTheDocument();
   });
 
   it("deve renderizar os cards dos ativos quando a API responde 200 com results", async () => {
@@ -60,14 +58,13 @@ describe("Componente PainelAtivos", () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce({
       ok: false,
       status: 500,
+      json: async () => ({}),
     });
 
     render(<PainelAtivos />);
 
     await waitFor(() => {
-      expect(
-        screen.getByText("Não foi possível carregar os ativos."),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/indisponíveis no momento/)).toBeInTheDocument();
     });
   });
 });
