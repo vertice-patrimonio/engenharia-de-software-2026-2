@@ -56,7 +56,8 @@ const METAS_PERFIL: Record<
 > = {
   conservador: {
     titulo: "Conservador",
-    descricao: "Prioriza preservação de capital, liquidez e baixa volatilidade.",
+    descricao:
+      "Prioriza preservação de capital, liquidez e baixa volatilidade.",
     metas: {
       "Renda Fixa": 70,
       FIIs: 20,
@@ -65,7 +66,8 @@ const METAS_PERFIL: Record<
   },
   moderado: {
     titulo: "Moderado",
-    descricao: "Equilibra segurança da renda fixa com geração de renda e crescimento.",
+    descricao:
+      "Equilibra segurança da renda fixa com geração de renda e crescimento.",
     metas: {
       "Renda Fixa": 45,
       FIIs: 30,
@@ -74,7 +76,8 @@ const METAS_PERFIL: Record<
   },
   arrojado: {
     titulo: "Arrojado",
-    descricao: "Foco em valorização no longo prazo com maior exposição à renda variável.",
+    descricao:
+      "Foco em valorização no longo prazo com maior exposição à renda variável.",
     metas: {
       "Renda Fixa": 20,
       FIIs: 30,
@@ -253,8 +256,7 @@ export default function PerfilPage() {
     );
   }, [serieMensal]);
 
-  const configPerfil =
-    METAS_PERFIL[perfilEdicao] || METAS_PERFIL.moderado;
+  const configPerfil = METAS_PERFIL[perfilEdicao] || METAS_PERFIL.moderado;
 
   const iniciais = useMemo(() => {
     const partes = (usuario?.nome || "Investidor").trim().split(/\s+/);
@@ -476,7 +478,8 @@ export default function PerfilPage() {
               </h2>
             </div>
             <p className="text-xs text-slate-500 mb-6">
-              Volume financeiro de compras e vendas registradas nos últimos meses.
+              Volume financeiro de compras e vendas registradas nos últimos
+              meses.
             </p>
 
             {serieMensal.length === 0 ? (
