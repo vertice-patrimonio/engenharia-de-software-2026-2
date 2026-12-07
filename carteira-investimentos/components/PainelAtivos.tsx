@@ -144,7 +144,14 @@ export default function PainelAtivos({
 
   useEffect(() => {
     if (!chaveTickers) return;
-    buscarCotacoes(chaveTickers.split(","));
+
+    // Agenda a busca para fora do corpo do effect (evita setState síncrono
+    // dentro do useEffect) e cancela o agendamento na limpeza.
+    const timer = setTimeout(() => {
+      void buscarCotacoes(chaveTickers.split(","));
+    }, 0);
+
+    return () => clearTimeout(timer);
   }, [chaveTickers, buscarCotacoes]);
 
   // Autocomplete na B3 via /api/ativos?search=...
@@ -456,7 +463,7 @@ export default function PainelAtivos({
                       key={item.id || `${item.ticker}-${idx}`}
                       type="button"
                       onClick={() => handleAdicionarTicker(item.ticker)}
-                      className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-slate-50"
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50"
                     >
                       <div>
                         <span className="font-bold text-slate-900">

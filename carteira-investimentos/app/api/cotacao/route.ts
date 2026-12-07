@@ -105,7 +105,8 @@ export async function GET(request: NextRequest) {
         }
       } catch (errLote) {
         if (isNextPrerenderError(errLote)) throw errLote;
-        const msg = errLote instanceof Error ? errLote.message : String(errLote);
+        const msg =
+          errLote instanceof Error ? errLote.message : String(errLote);
         console.warn(`Aviso ao consultar lote na Brapi: ${msg}`);
       }
     }

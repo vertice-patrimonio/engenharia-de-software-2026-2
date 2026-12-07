@@ -10,7 +10,9 @@ import {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => null);
-    const email = String(body?.email || "").trim().toLowerCase();
+    const email = String(body?.email || "")
+      .trim()
+      .toLowerCase();
     const senha = String(body?.senha || "");
 
     if (!email || !senha) {
@@ -69,11 +71,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    resposta.cookies.set(
-      NOME_COOKIE_SESSAO,
-      tokenSessao,
-      OPCOES_COOKIE_SESSAO,
-    );
+    resposta.cookies.set(NOME_COOKIE_SESSAO, tokenSessao, OPCOES_COOKIE_SESSAO);
 
     return resposta;
   } catch (erro) {
